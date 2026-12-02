@@ -1,0 +1,513 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  PENYEWA
+  ADMIN_OWNER
+}
+
+enum UserStatus {
+  AKTIF
+  NONAKTIF
+}
+
+enum StatusVerifikasi {
+  MENUNGGU
+  PERLU_PERBAIKAN
+  DISETUJUI
+  DITOLAK
+}
+
+enum StatusDokumen {
+  MENUNGGU
+  TERVERIFIKASI
+  PERLU_PERBAIKAN
+  DITOLAK
+}
+
+enum JenisDokumen {
+  KTP
+  SIM
+  KK
+  NPWP
+  KARTU_PEGAWAI
+  TIKET_PESAWAT
+  LAINNYA
+}
+
+enum Transmisi {
+  MANUAL
+  OTOMATIS
+}
+
+enum BahanBakar {
+  BENSIN
+  DIESEL
+  HYBRID
+  LISTRIK
+}
+
+enum StatusKendaraan {
+  TERSEDIA
+  DIPESAN
+  DISEWA
+  PERAWATAN
+}
+
+enum StatusBooking {
+  DIAJUKAN
+  MENUNGGU_DP
+  DIKONFIRMASI
+  DIBATALKAN
+  SELESAI
+}
+
+enum StatusRental {
+  MENUNGGU_SERAH_TERIMA
+  AKTIF
+  MENUNGGU_PEMERIKSAAN_KEMBALI
+  DITUTUP
+}
+
+enum JenisPembayaran {
+  DP
+  PELUNASAN
+  DEPOSIT
+  DENDA_KERUSAKAN
+}
+
+enum MetodePembayaran {
+  TRANSFER_BANK
+  TUNAI
+}
+
+enum StatusPembayaran {
+  MENUNGGU_VERIFIKASI
+  VALID
+  DITOLAK
+}
+
+enum StatusDeposit {
+  BELUM_BAYAR
+  DITERIMA
+  DIKEMBALIKAN
+  DIPOTONG
+}
+
+enum TahapInspeksi {
+  AWAL
+  AKHIR
+}
+
+enum StatusKondisiItem {
+  BAIK
+  CATATAN
+  RUSAK
+}
+
+enum JenisFotoInspeksi {
+  DEPAN
+  BELAKANG
+  KIRI
+  KANAN
+  INTERIOR
+  ODOMETER
+  BBM
+  KERUSAKAN
+  LAINNYA
+}
+
+enum StatusKondisiAkhir {
+  SESUAI
+  ADA_KERUSAKAN
+  TERLAMBAT
+  KERUSAKAN_DAN_TERLAMBAT
+}
+
+model Role {
+  id        String   @id @default(cuid())
+  namaRole  RoleName @unique @map("nama_role")
+  deskripsi String
+  hakAkses  Json     @map("hak_akses")
+  users     User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  roleId       String     @map("role_id")
+  namaUser     String     @map("nama_user")
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  nomorHp      String     @map("nomor_hp")
+  statusUser   UserStatus @default(AKTIF) @map("status_user")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  role                Role                   @relation(fields: [roleId], references: [id])
+  customer            Customer?
+  sessions            Session[]
+  verificationsDone   VerifikasiPenyewa[]    @relation("VerifierUser")
+  paymentsVerified    Pembayaran[]           @relation("PaymentVerifier")
+  handoversHandled    SerahTerima[]          @relation("HandoverOfficer")
+  returnsHandled      Pengembalian[]         @relation("ReturnOfficer")
+  inspectionsCreated  KondisiKendaraan[]     @relation("ConditionInspector")
+  photosUploaded      DokumentasiKendaraan[] @relation("PhotoUploader")
+  maintenancesCreated Maintenance[]          @relation("MaintenanceOfficer")
+  auditLogs           AuditLog[]
+  reportsGenerated    Laporan[]              @relation("ReportGenerator")
+
+  @@index([roleId])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Customer {
+  id                String           @id @default(cuid())
+  userId            String           @unique @map("user_id")
+  kodeCustomer      String           @unique @map("kode_customer")
+  namaLengkap       String           @map("nama_lengkap")
+  nik               String?
+  nomorSim          String?          @map("nomor_sim")
+  masaBerlakuSim    DateTime?        @map("masa_berlaku_sim")
+  nomorHp           String           @map("nomor_hp")
+  alamat            String?
+  statusVerifikasi  StatusVerifikasi @default(MENUNGGU) @map("status_verifikasi")
+  catatanVerifikasi String?          @map("catatan_verifikasi")
+  persetujuanDataAt DateTime?        @map("persetujuan_data_at")
+  tanggalDaftar     DateTime         @default(now()) @map("tanggal_daftar")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dokumen           DokumenPenyewa[]
+  riwayatVerifikasi VerifikasiPenyewa[]
+  bookings          Booking[]
+
+  @@index([statusVerifikasi])
+  @@map("customers")
+}
+
+model DokumenPenyewa {
+  id               String        @id @default(cuid())
+  customerId       String        @map("customer_id")
+  jenisDokumen     JenisDokumen  @map("jenis_dokumen")
+  nomorDokumen     String?       @map("nomor_dokumen")
+  filePath         String        @map("file_path")
+  originalName     String        @map("original_name")
+  mimeType         String        @map("mime_type")
+  fileSize         Int           @map("file_size")
+  statusVerifikasi StatusDokumen @default(MENUNGGU) @map("status_verifikasi")
+  catatanAdmin     String?       @map("catatan_admin")
+  tanggalUpload    DateTime      @default(now()) @map("tanggal_upload")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("dokumen_penyewa")
+}
+
+model VerifikasiPenyewa {
+  id                String           @id @default(cuid())
+  customerId        String           @map("customer_id")
+  verifiedById      String           @map("verified_by_id")
+  tanggalVerifikasi DateTime         @default(now()) @map("tanggal_verifikasi")
+  hasilVerifikasi   StatusVerifikasi @map("hasil_verifikasi")
+  catatanAdmin      String?          @map("catatan_admin")
+
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  verifiedBy User     @relation("VerifierUser", fields: [verifiedById], references: [id])
+
+  @@index([customerId])
+  @@index([verifiedById])
+  @@map("verifikasi_penyewa")
+}
+
+model KategoriKendaraan {
+  id             String      @id @default(cuid())
+  namaKategori   String      @unique @map("nama_kategori")
+  deskripsi      String?
+  defaultDeposit Int         @default(2500000) @map("default_deposit")
+  kendaraan      Kendaraan[]
+
+  @@map("kategori_kendaraan")
+}
+
+model Kendaraan {
+  id              String          @id @default(cuid())
+  kategoriId      String          @map("kategori_id")
+  merk            String
+  tipe            String
+  tahun           Int
+  nomorPolisi     String          @unique @map("nomor_polisi")
+  warna           String
+  jumlahKursi     Int             @map("jumlah_kursi")
+  transmisi       Transmisi
+  bahanBakar      BahanBakar      @map("bahan_bakar")
+  hargaHarian     Int             @map("harga_harian")
+  nominalDeposit  Int?            @map("nominal_deposit")
+  statusKendaraan StatusKendaraan @default(TERSEDIA) @map("status_kendaraan")
+  fotoUtama       String?         @map("foto_utama")
+  keterangan      String?
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  kategori     KategoriKendaraan @relation(fields: [kategoriId], references: [id])
+  bookings     Booking[]
+  maintenances Maintenance[]
+
+  @@index([kategoriId])
+  @@index([statusKendaraan])
+  @@map("kendaraan")
+}
+
+model Booking {
+  id                  String        @id @default(cuid())
+  kodeBooking         String        @unique @map("kode_booking")
+  customerId          String        @map("customer_id")
+  kendaraanId         String        @map("kendaraan_id")
+  tanggalBooking      DateTime      @default(now()) @map("tanggal_booking")
+  tanggalMulai        DateTime      @map("tanggal_mulai")
+  tanggalSelesai      DateTime      @map("tanggal_selesai")
+  durasiHari          Int           @map("durasi_hari")
+  totalKesepakatan    Int           @map("total_kesepakatan")
+  nominalDpWajib      Int           @map("nominal_dp_wajib")
+  nominalDepositWajib Int           @map("nominal_deposit_wajib")
+  statusBooking       StatusBooking @default(MENUNGGU_DP) @map("status_booking")
+  catatan             String?
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  customer   Customer     @relation(fields: [customerId], references: [id])
+  kendaraan  Kendaraan    @relation(fields: [kendaraanId], references: [id])
+  rental     Rental?
+  pembayaran Pembayaran[]
+
+  @@index([customerId])
+  @@index([kendaraanId, tanggalMulai, tanggalSelesai])
+  @@index([statusBooking])
+  @@map("booking")
+}
+
+model Rental {
+  id               String        @id @default(cuid())
+  kodeRental       String        @unique @map("kode_rental")
+  bookingId        String        @unique @map("booking_id")
+  hargaRental      Int           @map("harga_rental")
+  nominalDeposit   Int           @map("nominal_deposit")
+  statusDeposit    StatusDeposit @default(BELUM_BAYAR) @map("status_deposit")
+  biayaTambahan    Int           @default(0) @map("biaya_tambahan")
+  totalBiaya       Int           @map("total_biaya")
+  statusRental     StatusRental  @default(MENUNGGU_SERAH_TERIMA) @map("status_rental")
+  tanggalTransaksi DateTime      @default(now()) @map("tanggal_transaksi")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  booking      Booking                @relation(fields: [bookingId], references: [id])
+  pembayaran   Pembayaran[]
+  serahTerima  SerahTerima?
+  pengembalian Pengembalian?
+  kondisi      KondisiKendaraan[]
+  dokumentasi  DokumentasiKendaraan[]
+
+  @@index([statusRental])
+  @@map("rental")
+}
+
+model Pembayaran {
+  id                  String           @id @default(cuid())
+  bookingId           String           @map("booking_id")
+  rentalId            String?          @map("rental_id")
+  nomorKwitansi       String?          @unique @map("nomor_kwitansi")
+  jenisPembayaran     JenisPembayaran  @map("jenis_pembayaran")
+  metodePembayaran    MetodePembayaran @default(TRANSFER_BANK) @map("metode_pembayaran")
+  jumlahBayar         Int              @map("jumlah_bayar")
+  buktiPembayaranPath String?          @map("bukti_pembayaran_path")
+  buktiMimeType       String?          @map("bukti_mime_type")
+  statusPembayaran    StatusPembayaran @default(MENUNGGU_VERIFIKASI) @map("status_pembayaran")
+  alasanPenolakan     String?          @map("alasan_penolakan")
+  verifiedById        String?          @map("verified_by_id")
+  verifiedAt          DateTime?        @map("verified_at")
+  tanggalPembayaran   DateTime         @default(now()) @map("tanggal_pembayaran")
+  keterangan          String?
+
+  booking    Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  rental     Rental? @relation(fields: [rentalId], references: [id])
+  verifiedBy User?   @relation("PaymentVerifier", fields: [verifiedById], references: [id])
+
+  @@index([bookingId])
+  @@index([rentalId])
+  @@index([statusPembayaran])
+  @@map("pembayaran")
+}
+
+model SerahTerima {
+  id                     String    @id @default(cuid())
+  rentalId               String    @unique @map("rental_id")
+  nomorBeritaAcara       String    @unique @map("nomor_berita_acara")
+  petugasId              String    @map("petugas_id")
+  tanggalSerah           DateTime  @default(now()) @map("tanggal_serah")
+  lokasiSerah            String    @map("lokasi_serah")
+  odometerAwal           Int       @map("odometer_awal")
+  bbmAwal                String    @map("bbm_awal")
+  perlengkapanJson       Json      @map("perlengkapan_json")
+  catatanAwal            String?   @map("catatan_awal")
+  persetujuanPenyewa     Boolean   @default(false) @map("persetujuan_penyewa")
+  persetujuanPenyewaAt   DateTime? @map("persetujuan_penyewa_at")
+  tandaTanganPenyewaPath String?   @map("tanda_tangan_penyewa_path")
+  persetujuanPetugas     Boolean   @default(false) @map("persetujuan_petugas")
+  persetujuanPetugasAt   DateTime? @map("persetujuan_petugas_at")
+  tandaTanganPetugasPath String?   @map("tanda_tangan_petugas_path")
+  lockedAt               DateTime  @default(now()) @map("locked_at")
+
+  rental  Rental @relation(fields: [rentalId], references: [id])
+  petugas User   @relation("HandoverOfficer", fields: [petugasId], references: [id])
+
+  @@map("serah_terima")
+}
+
+model Pengembalian {
+  id                     String             @id @default(cuid())
+  rentalId               String             @unique @map("rental_id")
+  petugasId              String             @map("petugas_id")
+  tanggalKembali         DateTime           @default(now()) @map("tanggal_kembali")
+  odometerAkhir          Int                @map("odometer_akhir")
+  bbmAkhir               String             @map("bbm_akhir")
+  perlengkapanAkhirJson  Json               @map("perlengkapan_akhir_json")
+  statusKondisiAkhir     StatusKondisiAkhir @map("status_kondisi_akhir")
+  catatanKerusakan       String?            @map("catatan_kerusakan")
+  keterlambatanJam       Int                @default(0) @map("keterlambatan_jam")
+  denda                  Int                @default(0)
+  tindakLanjut           String?            @map("tindak_lanjut")
+  persetujuanPenyewa     Boolean            @default(false) @map("persetujuan_penyewa")
+  persetujuanPenyewaAt   DateTime?          @map("persetujuan_penyewa_at")
+  tandaTanganPenyewaPath String?            @map("tanda_tangan_penyewa_path")
+  persetujuanPetugas     Boolean            @default(false) @map("persetujuan_petugas")
+  persetujuanPetugasAt   DateTime?          @map("persetujuan_petugas_at")
+  tandaTanganPetugasPath String?            @map("tanda_tangan_petugas_path")
+
+  rental  Rental @relation(fields: [rentalId], references: [id])
+  petugas User   @relation("ReturnOfficer", fields: [petugasId], references: [id])
+
+  @@map("pengembalian")
+}
+
+model KondisiKendaraan {
+  id              String            @id @default(cuid())
+  rentalId        String            @map("rental_id")
+  tahap           TahapInspeksi
+  bagianKendaraan String            @map("bagian_kendaraan")
+  kondisi         StatusKondisiItem
+  catatan         String?
+  createdById     String            @map("created_by_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
+
+  rental    Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("ConditionInspector", fields: [createdById], references: [id])
+
+  @@index([rentalId, tahap])
+  @@map("kondisi_kendaraan")
+}
+
+model DokumentasiKendaraan {
+  id            String            @id @default(cuid())
+  rentalId      String            @map("rental_id")
+  tahap         TahapInspeksi
+  jenisFoto     JenisFotoInspeksi @map("jenis_foto")
+  filePath      String            @map("file_path")
+  mimeType      String            @map("mime_type")
+  uploadedById  String            @map("uploaded_by_id")
+  tanggalUpload DateTime          @default(now()) @map("tanggal_upload")
+  keterangan    String?
+
+  rental     Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation("PhotoUploader", fields: [uploadedById], references: [id])
+
+  @@index([rentalId, tahap])
+  @@map("dokumentasi_kendaraan")
+}
+
+model Maintenance {
+  id               String    @id @default(cuid())
+  kendaraanId      String    @map("kendaraan_id")
+  tanggalPerawatan DateTime  @map("tanggal_perawatan")
+  tanggalSelesai   DateTime? @map("tanggal_selesai")
+  jenisPerawatan   String    @map("jenis_perawatan")
+  biaya            Int       @default(0)
+  keterangan       String?
+  createdById      String    @map("created_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  kendaraan Kendaraan @relation(fields: [kendaraanId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("MaintenanceOfficer", fields: [createdById], references: [id])
+
+  @@index([kendaraanId])
+  @@map("maintenance")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?  @map("user_id")
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  action       String
+  oldStatus    String?  @map("old_status")
+  newStatus    String?  @map("new_status")
+  noteRedacted String?  @map("note_redacted")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Laporan {
+  id               String   @id @default(cuid())
+  jenisLaporan     String   @map("jenis_laporan")
+  periode          String
+  jumlahTransaksi  Int      @map("jumlah_transaksi")
+  totalPendapatan  Int      @map("total_pendapatan")
+  generatedById    String   @map("generated_by_id")
+  tanggalPembuatan DateTime @default(now()) @map("tanggal_pembuatan")
+
+  generatedBy User @relation("ReportGenerator", fields: [generatedById], references: [id])
+
+  @@map("laporan")
+}
+
+model PengaturanPembayaran {
+  id                    String   @id @default("default")
+  judulLaman            String   @map("judul_laman")
+  subjudulLaman         String   @map("subjudul_laman")
+  instruksiPembayaran   String   @map("instruksi_pembayaran")
+  catatanTambahan       String?  @map("catatan_tambahan")
+  kontakKonfirmasi      String   @map("kontak_konfirmasi")
+  alamatPembayaranTunai String   @map("alamat_pembayaran_tunai")
+  jamLayananPembayaran  String   @map("jam_layanan_pembayaran")
+  rekeningJson          Json     @map("rekening_json")
+  qrisImagePath         String?  @map("qris_image_path")
+  updatedById           String?  @map("updated_by_id")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("pengaturan_pembayaran")
+}

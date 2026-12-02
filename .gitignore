@@ -1,0 +1,25 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Environment
+.env
+.env.local
+.env.uat
+.env.production
+
+# Private Storage & Backups (JANGAN commit data/berkas pribadi!)
+/storage/
+/backups/
+
+# Logs & OS
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
